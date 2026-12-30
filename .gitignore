@@ -3,22 +3,15 @@
 *.bin
 !docs/*.png
 
-# ---- PyInstaller ----
-build/
+# ---- Rust / Cargo / Tauri ----
+target/
 dist/
-*.spec
-
-# ---- Python ----
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-venv/
-env/
+src-tauri/gen/
 
 # ---- 工具运行产物 ----
 *_original_backup.*
 *_patched.*
+*.lktool.tmp
 LKTool_cli.log
 LKTool_error.log
 

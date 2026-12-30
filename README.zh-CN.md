@@ -2,153 +2,127 @@
 
 [English](README.md) | 中文
 
-一键去除 MTK（联发科）`lk.img` / `lk.bin` 镜像的 **Orange State / Red State / dm-verity**
-开机警告和 5 秒启动延时。带图形界面、自动校验、一键还原。
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Built with Rust + Tauri v2](https://img.shields.io/badge/Rust%20%2B%20Tauri%20v2-v2.0-orange.svg)]()
 
-![界面截图](docs/screenshot.png)
+一键去除 MTK（联发科）`lk.img` / `lk2.img` / `lk_a.img` / `lk_b.img` 镜像的 **Orange State / Red State / dm-verity** 开机警告和 5 秒启动延时。
+
+**v2.0 全面重构**：采用 **Rust + Tauri v2** 架构，零 Python/Node 构建依赖，内置 ARM Thumb 反汇编校验、全量安全防呆、现代浅色/深色双语桌面界面与独立命令行工具。
+
+| 浅色模式 · 实时识别与详细扫描 | 深色模式 · 一键打补丁与反汇编校验 |
+| :---: | :---: |
+| ![浅色模式界面截图](docs/screenshot.png) | ![深色模式界面截图](docs/screenshot-dark.png) |
+
+<details>
+<summary>英文界面预览 / English UI Preview</summary>
+
+![英文界面截图](docs/screenshot-en.png)
+
+</details>
 
 > 方法来源：[Hovatek 教程 thread-31664](https://www.hovatek.com/forum/thread-31664.html)
 
 ---
 
-## 为什么要有这个工具
+## v2.0 核心改进与安全修复
 
-原教程要求用 HxD 手工操作：搜特征码、肉眼确认前面 4 字节是不是 `08B5`、手动把一片 ASCII
-字符串改成 `00`，还要小心别碰到内核命令行。慢，而且容易出错。
+- **现代桌面界面（Tauri v2）**：支持目录/镜像拖拽、实时适配状态徽章（绿色适配 / 蓝色已打补丁 / 红色拦截）、浅色/深色主题、中英双语切换、内置高对比度校验与反汇编视图。
+- **修复补丁 B 越界清零漏洞**：旧版按相邻警告偏移连续清零，若两段警告之间存在其他只读数据或内核参数会被误清；新版严格按 C 字符串 `\0` 边界清零，并对所有位置的 `androidboot.*` 实施保护。
+- **修复“已打补丁”误判**：旧版仅搜索通用 6 字节序列 `08B5002008BD`（任意返回 0 的 Thumb 函数均可能命中），容易将不兼容镜像误判为“已打过补丁”；新版改为精确匹配 12 字节补丁后签名（`08B5002008BD1B681B68012B` / `08B5002008BD1B681B68022B`）。
+- **强制备份与原子写入**：勾选“覆盖原文件”时界面与后端双层强制锁定自动备份，写文件采用临时文件刷盘后原子替换，杜绝中途断电导致镜像损坏；不重复为已打补丁镜像生成假备份。
+- **更严谨的镜像解析与校验**：完整解析 32 字节 MTK 分区名及 `ext_magic`/`hdr_size`/`dsize_extend`；校验覆盖完整头部（默认 `0x200` 字节）；多重特征码命中时自动安全拦截（fail-safe）；文件探测自动排除 `*_original_backup.*` 与 `*_patched.*`。
+- **零外部反汇编依赖**：内置纯 Rust ARM Thumb-16/32 反汇编器，无需安装 Capstone 即可在扫描与校验中直接展示 `push {r3, lr}; movs r0, #0; pop {r3, pc}`。
 
-更关键的是，教程把"隐藏警告文本"和"去 5 秒延时"当成两个独立技巧，**其实不是**。
-反汇编 LK 后可以看到，那个延时特征码所在的函数正是**警告分发器**：
-
-| `boot state` | 原始行为 |
-|---|---|
-| `1`（橙） | 打印 3 行警告 → `mdelay(5000)` |
-| `2` / `3`（红） | 打印 4 行警告 → `mdelay(5000)` → `return -1` |
-| `0`（绿） | `return 0`，无警告 |
-
-把这个函数改成直接 `return 0`，**警告文本和 5 秒等待会一起消失**。而且对橙状态设备来说，
-改前改后控制流完全一致（`sub_348C` 本来也是返回 `0`），风险极低。
+---
 
 ## 打了什么补丁
 
-**补丁 A（关键）**：按教程特征码定位分发函数（Android 10 以下 `7B441B681B68012B`，
-10 及以上 `7B441B681B68022B`，并要求前 4 字节为 `08B5????`），重写函数开头：
+**补丁 A（核心）**：按特征码定位警告分发函数（Android 10 以下 `7B441B681B68012B`，10 及以上 `7B441B681B68022B`，要求 2 字节 Thumb 对齐且前 4 字节为 `08B5????`），改写函数入口为直接 `return 0`：
 
 ```
 08 B5 0A 4B 7B 44 1B 68 1B 68 01 2B     改前
-08 B5 00 20 08 BD 1B 68 1B 68 01 2B     改后（push {r3,lr}; movs r0,#0; pop {r3,pc}）
+08 B5 00 20 08 BD 1B 68 1B 68 01 2B     改后（push {r3, lr}; movs r0, #0; pop {r3, pc}）
 ```
 
-**补丁 B（额外保险）**：清零警告文本字符串，同时**完全不碰**
-`androidboot.verifiedbootstate=*`、`androidboot.veritymode=*`、`androidboot.atm=*`
-这些内核启动参数。
+**补丁 B（文本保险）**：严格按 `\0` 边界清零警告文本字符串，绝对不改动 `androidboot.verifiedbootstate`、`androidboot.veritymode`、`androidboot.atm` 等任何 `androidboot.*` 内核启动参数。
 
-**每次打补丁都会自动校验**：列出精确的差异区间、复查内核参数、统计警告文本残留、确认 LK
-头部未变，并反汇编补丁点让你亲眼看到 `movs r0, #0`。
+---
 
-## 使用
+## 使用方式
 
-到 [Releases](../../releases) 下载 `LKTool.exe` 直接运行，不需要装 Python。
+### 图形界面
 
-1. 选择固件目录（比如 GeekFlashTool 的 readback 目录）
-2. 工具会自动识别 `lk.img` + `lk2.img` 并勾选
-3. 「扫描」预览 →「打补丁」→ 需要时用「校验」「还原备份」
+1. 从 [Releases](../../releases) 下载 `LKTool.exe`（Windows 10/11 直接运行，无需安装 Python）。
+2. 选择固件目录（如 GeekFlashTool readback 目录），或直接将目录 / `lk.img` 拖入窗口。
+3. 列表会实时显示每个镜像的适配状态并自动仅勾选可打补丁的槽位（空占位槽或不匹配镜像自动拦截）。
+4. 点击 **「一键打补丁并校验」**，需要时可点击 **「校验对比」** 或 **「还原备份」**。
 
-> ### 刷入
-> `lk` 与 `lk2` 是 A/B 双槽，**两个都要刷**。只刷一个的话设备可能从另一个槽启动，警告依旧存在。
-> 工具每次打完补丁都会打印这条提醒，就是因为踩过这个坑。
+> ### 刷入提醒
+> `lk` 与 `lk2`（或 `lk_a` 与 `lk_b`）是 A/B 双槽，**两个都要刷**。只刷一个的话设备可能从另一个槽启动，警告依旧存在。
 >
-> SP Flash Tool：载入 scatter，`lk` 和 `lk2` 分别指向补丁后的镜像，模式选 **Download Only**
-> （不要用 Format All + Download）。
->
-> 如果开机仍出现 `.........` 黑底白字计数，改用 fastboot：
-> `fastboot flash lk lk_patched.img`
+> SP Flash Tool 请使用 **Download Only**（切勿使用 Format All + Download）。
 
 ### 命令行
 
-```
-LKTool.exe --cli <lk.img> [--delay-only] [--inplace]
+`LKTool.exe`（或独立 CLI `lktool-cli`）支持完整命令行模式，支持单个文件、多个文件或整个目录：
 
-  --delay-only   只打补丁 A，不清空文本
-  --inplace      直接覆盖原文件（仍会先备份）
+```bash
+LKTool --scan <lk.img|目录>                      # 仅扫描分析
+LKTool <lk.img> [lk2.img ...]                    # 打补丁（自动备份并校验）
+LKTool --delay-only <lk.img>                     # 仅打补丁 A，不清空文本
+LKTool --inplace <lk.img>                        # 直接覆盖原文件（仍强制先备份）
+LKTool --verify <lk.img|目录>                    # 对比原始备份与补丁结果
+LKTool --restore <lk.img|目录>                   # 从备份一键还原
+LKTool --en --help                               # 英文帮助
 ```
 
-直接传文件路径也会自动进入命令行模式。
+---
 
 ## 输出文件
 
 | 文件 | 说明 |
 |---|---|
-| `lk_original_backup.img` | 原始备份，改动前自动生成 |
-| `lk_patched.img` | 补丁结果（默认，不覆盖原文件） |
-| `lk.img` | 勾选「直接覆盖原文件」时才会覆盖 |
+| `lk_original_backup.img` | 原始镜像备份，改动前原子写入生成 |
+| `lk_patched.img` | 补丁结果（默认，不修改原文件） |
+| `lk.img` | 仅勾选「覆盖原文件」或传入 `--inplace` 时覆盖（仍强制保留原始备份） |
+
+---
 
 ## 从源码构建
 
-需要 Python 3.10+ 且**带 tkinter**，另外可选装 `capstone`（只用于校验时的反汇编显示，
-没装也能正常跑）。
+仅需安装 [Rust 工具链](https://rustup.rs/)（前端采用零打包纯 HTML/CSS/ES6，**无需 Node.js / npm**）：
 
-```
-pip install capstone
-python LKTool.py            # 从源码运行
-build_exe.bat               # 用 PyInstaller 打包单文件 exe
-```
+```bash
+# 运行全部核心单元与回归测试
+cargo test --workspace
 
-### 文件结构
+# Windows 一键构建单文件 dist\LKTool.exe
+build_windows.bat
 
-```
-LKTool.py      入口（GUI / CLI 分流）
-lk_gui.py      tkinter 界面
-lk_core.py     扫描 / 打补丁 / 校验核心，无 GUI 依赖，可直接 import
-build_exe.bat  PyInstaller 打包脚本
+# 或手动构建
+cargo build --release --bin LKTool
+cargo build --release --bin lktool-cli
 ```
 
-`lk_core.py` 除标准库外无任何依赖，可以接进你自己的脚本：
+Linux 构建桌面版需先安装 WebKitGTK 开发包：`sudo apt-get install libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev`。
 
-```python
-import lk_core
+### 项目结构
 
-data = lk_core.read_file('lk.img')
-print(lk_core.scan(data)['patch_a'])      # 定位分发函数
-new, log = lk_core.apply(data)            # 补丁 A + B
-lk_core.write_file('lk_patched.img', new)
+```text
+Cargo.toml                  Cargo 工作区配置
+crates/
+  lk-core/                  核心扫描 / 打补丁 / 校验 / MD5 / ARM Thumb 反汇编引擎（无 GUI 依赖）
+  lk-cli/                   命令行引擎与独立 CLI 可执行程序
+src-tauri/                  Tauri v2 桌面端后端与 GUI/CLI 统一入口
+ui/                         现代 Fluent 前端界面（零构建依赖，双语 + 浅/深主题）
+build_windows.bat           Windows 一键构建脚本
 ```
 
-## LK 镜像结构备注
+---
 
-在 MT6739 镜像上实测，方便你继续扩展：
-
-```
-0x000000-0x0001FF   头部：magic 0x58881688 | size (u32 @0x04) | name[12] @0x08 ("lk")
-                          ext_magic 0x58891689 @0x30
-0x000200-...        有效负载（长度 = size 字段）
-尾部                零填充至分区大小（1MB）
-                    无附加签名块，头部无校验和字段
-```
-
-镜像使用 **PC 相对寻址 + 相对字面量池**，所以**搜不到**指向警告字符串的绝对地址。代码形如：
-
-```asm
-ldr r3, [pc, #0x28]   ; 字面量里存的是偏移量，不是地址
-add r3, pc            ; r3 = 字面量 + (本指令地址 + 4)
-ldr r3, [r3]
-```
-
-解析公式：`目标偏移 = 字面量值 + add指令地址 + 4`
-
-## 已知限制
-
-- 界面目前**只有中文**。欢迎补英文翻译，字符串都在 `lk_gui.py` 里。
-- 目前只在 MT6739 / Android 9 时代的 LK 镜像上验证过。找不到特征码时工具会拒绝打补丁
-  （fail safe），但欢迎其他平台的反馈。
-- 补丁 B 只在"有其他代码路径会打印这些字符串"时才有意义，通常单靠补丁 A 就够了。
-
-## 致谢
+## 致谢与许可
 
 - 原始方法：[Hovatek — Remove orange / red state warning on MTK](https://www.hovatek.com/forum/thread-31664.html)
-- 反汇编引擎：[Capstone](https://www.capstone-engine.org/)
+- 许可：MIT，见 [LICENSE](LICENSE)。
 
-## 许可
-
-MIT，见 [LICENSE](LICENSE)。
-
-刷写改过的 bootloader 风险自负。务必备份工具生成的备份，并在动手前确认你知道怎么救砖。
+刷写修改过的 bootloader 风险自负，动手前请务必妥善保留原始备份并确认具备救砖手段。

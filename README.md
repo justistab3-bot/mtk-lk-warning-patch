@@ -3,169 +3,114 @@
 English | [中文](README.zh-CN.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg)]()
+[![Built with Rust + Tauri v2](https://img.shields.io/badge/Rust%20%2B%20Tauri%20v2-v2.0-orange.svg)]()
 
-Remove the **Orange State / Red State / dm-verity** boot warnings and the 5-second boot delay
-from MediaTek (MTK) `lk.img` / `lk.bin` images — with a GUI, automatic verification, and a
-one-click rollback.
+Remove the **Orange State / Red State / dm-verity** boot warnings and the 5-second boot delay from MediaTek (MTK) `lk.img` / `lk2.img` / `lk_a.img` / `lk_b.img` bootloader images.
 
-![screenshot](docs/screenshot.png)
+**Refactored in v2.0** with **Rust + Tauri v2**: memory-safe core engine, zero Python/Node build requirements, built-in ARM Thumb disassembler, atomic backups, and a clean modern bilingual Light/Dark desktop UI.
+
+| English UI · Patch & Auto-Verify | Dark Mode · Disassembly Verification |
+| :---: | :---: |
+| ![English UI screenshot](docs/screenshot-en.png) | ![Dark mode screenshot](docs/screenshot-dark.png) |
+
+<details>
+<summary>Chinese Light UI Preview / 中文浅色界面预览</summary>
+
+![Chinese Light UI screenshot](docs/screenshot.png)
+
+</details>
 
 > Based on the Hovatek guide: <https://www.hovatek.com/forum/thread-31664.html>
 
 ---
 
-## Why this tool exists
+## What's New & Fixed in v2.0
 
-The original guide asks you to do everything by hand in HxD: search a byte pattern, eyeball
-whether the 4 bytes before it are `08B5`, zero out a range of ASCII strings, hope you didn't
-touch the kernel command line. That is slow and easy to get wrong.
+- **Modern Desktop UI (Tauri v2)**: drag-and-drop folders or images, live per-file compatibility badges (Ready / Already Patched / Blocked), Light & Dark themes, instant English / Chinese switching, and syntax-colored verification & disassembly output.
+- **Fixed Patch B over-zeroing bug**: v1 zeroed everything between adjacent warning matches (risking corruption of unrelated `.rodata` or kernel params if non-adjacent) and skipped warnings if `androidboot.verifiedbootstate` appeared before them. v2 strictly zeros within each NUL-terminated ASCII C-string and protects every `androidboot.*` parameter anywhere in the image.
+- **Fixed false "already patched" detection**: v1 searched for the generic 6-byte `08B5002008BD` sequence (which matches any Thumb stub returning 0 in unsupported images). v2 matches only the exact 12-byte patched dispatcher signatures (`08B5002008BD1B681B68012B` / `08B5002008BD1B681B68022B`).
+- **Enforced backup & atomic writes**: enabling "Overwrite Original" locks auto-backup ON in both the UI and Rust backend. All writes use temp-file flush + atomic rename so a crash never corrupts an image. Already-patched images are skipped cleanly without overwriting backups.
+- **Stronger header & multi-match safety**: parses full 32-byte MTK partition names plus `ext_magic`/`hdr_size`/`dsize_extend`, verifies the full header (`0..hdr_size`), blocks ambiguous multi-match images (fail-safe), and excludes `*_original_backup.*` / `*_patched.*` during folder detection.
+- **Zero external disassembler dependency**: built-in pure Rust ARM Thumb-16/32 disassembler verifies `push {r3, lr}; movs r0, #0; pop {r3, pc}` without bundling Capstone.
 
-Worse, the guide treats "hide the warning text" and "remove the 5 second delay" as two
-separate tricks. **They are not.** Disassembling the LK reveals that the function behind the
-delay pattern is actually the *warning dispatcher*:
+---
 
-| `boot state` | original behaviour |
-|---|---|
-| `1` (orange) | prints 3 lines of warning → `mdelay(5000)` |
-| `2` / `3` (red) | prints 4 lines of warning → `mdelay(5000)` → `return -1` |
-| `0` (green) | `return 0`, no warning |
+## What It Patches
 
-Patching that function to `return 0` kills **both** the warning text and the 5 second wait in
-one shot. For an orange-state device the control flow is otherwise *identical* to stock
-(`sub_348C` already returned `0`), so the change is very low risk.
-
-## What it does
-
-**Patch A — the important one.** Locates the dispatcher via the documented signature
-(`7B441B681B68012B` on Android < 10, `7B441B681B68022B` on Android >= 10, and requires the
-preceding 4 bytes to be `08B5????`) and rewrites its prologue:
+**Patch A (Core)** locates the warning dispatcher (`7B441B681B68012B` on Android < 10, `7B441B681B68022B` on Android 10+, 2-byte aligned, preceded by `08B5????`) and rewrites its prologue to `return 0`:
 
 ```
 08 B5 0A 4B 7B 44 1B 68 1B 68 01 2B     before
-08 B5 00 20 08 BD 1B 68 1B 68 01 2B     after   (push {r3,lr}; movs r0,#0; pop {r3,pc})
+08 B5 00 20 08 BD 1B 68 1B 68 01 2B     after   (push {r3, lr}; movs r0, #0; pop {r3, pc})
 ```
 
-**Patch B — belt and braces.** Zeroes the warning text strings so nothing can print them,
-while leaving `androidboot.verifiedbootstate=*`, `androidboot.veritymode=*` and
-`androidboot.atm=*` completely untouched — those are kernel command line arguments and
-breaking them would be bad.
+**Patch B (String Clearing)** safely zeros warning strings up to their NUL terminator while leaving all `androidboot.*` kernel arguments (`verifiedbootstate`, `veritymode`, `atm`, etc.) untouched.
 
-**Every run is verified.** The tool reports the exact diff ranges, re-checks the kernel
-parameters, counts any residual warning strings, confirms the LK header is unchanged, and
-disassembles the patched prologue so you can see `movs r0, #0` with your own eyes.
+---
 
 ## Usage
 
-Download `LKTool.exe` from [Releases](../../releases) and run it. No Python required.
+### Desktop App
 
-1. Pick the firmware folder (e.g. a GeekFlashTool readback directory)
-2. The tool auto-detects `lk.img` + `lk2.img` and ticks both
-3. **Scan** to preview, **Patch** to apply, **Verify** / **Restore backup** as needed
+1. Download `LKTool.exe` from [Releases](../../releases) (runs directly on Windows 10/11).
+2. Pick a firmware directory (e.g. GeekFlashTool readback folder) or drag & drop images directly onto the window.
+3. Compatible slots are automatically checked while incompatible/placeholder slots are blocked.
+4. Click **Patch & Verify**, and use **Verify** or **Restore Backup** whenever needed.
 
-> ### Flashing
-> `lk` and `lk2` are the A/B slots. **Flash both** — if you only flash one, the device may
-> boot from the other slot and the warning will still be there. The tool prints this reminder
-> after every patch for exactly that reason.
->
-> In SP Flash Tool: load the scatter file, point `lk` and `lk2` at the patched images, and use
-> **Download Only** (never *Format All + Download*).
->
-> If a `.........` counter still shows up on a black screen, flash with `fastboot` instead:
-> `fastboot flash lk lk_patched.img`
+> ### Flashing Reminder
+> `lk` and `lk2` (or `lk_a` and `lk_b`) are A/B slots — **flash both**. In SP Flash Tool use **Download Only** (never *Format All + Download*).
 
-### Command line
+### Command Line
 
-```
-LKTool.exe --cli <lk.img> [--delay-only] [--inplace]
+`LKTool` (and the standalone `lktool-cli` binary) supports single files, multiple files, and directories:
 
-  --delay-only   apply patch A only, leave the strings alone
-  --inplace      overwrite the original file (a backup is still made first)
+```bash
+LKTool --scan <lk.img|folder>              # Inspect without modifying
+LKTool <lk.img> [lk2.img ...]              # Patch with auto-backup & verify
+LKTool --delay-only <lk.img>               # Patch A only
+LKTool --inplace <lk.img>                  # Overwrite original (still forces backup)
+LKTool --verify <lk.img|folder>            # Verify output against backup
+LKTool --restore <lk.img|folder>           # Restore from backup
+LKTool --en --help                         # English help
 ```
 
-Passing a file path also enters CLI mode automatically.
+---
 
-## Output files
+## Building from Source
 
-| File | Meaning |
-|---|---|
-| `lk_original_backup.img` | untouched copy of the original, created before any change |
-| `lk_patched.img` | patch result (default — the original is left alone) |
-| `lk.img` | overwritten in place, only if you tick that option |
+Only the [Rust toolchain](https://rustup.rs/) is required — the UI uses zero-bundler vanilla HTML/CSS/ES6 (**no Node.js / npm needed**):
 
-## Building from source
+```bash
+# Run all unit & regression tests
+cargo test --workspace
 
-Requires Python 3.10+ **with tkinter**, and `capstone` (optional — only used for the
-disassembly display; the tool degrades gracefully without it).
+# Build Windows release binary (outputs dist\LKTool.exe)
+build_windows.bat
 
-```
-pip install capstone
-python LKTool.py            # run from source
-build_exe.bat               # build the single-file exe with PyInstaller
+# Or build directly with Cargo
+cargo build --release --bin LKTool
+cargo build --release --bin lktool-cli
 ```
 
-### Layout
+On Linux, install WebKitGTK dev libraries first: `sudo apt-get install libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev`.
 
-```
-LKTool.py      entry point (GUI / CLI dispatch)
-lk_gui.py      tkinter interface
-lk_core.py     scanning / patching / verification core — no GUI dependency, importable
-build_exe.bat  PyInstaller build script
-```
+### Workspace Layout
 
-`lk_core.py` has no dependencies beyond the standard library, so you can drive it from your
-own scripts:
-
-```python
-import lk_core
-
-data = lk_core.read_file('lk.img')
-print(lk_core.scan(data)['patch_a'])      # locate the dispatcher
-new, log = lk_core.apply(data)            # patch A + B
-lk_core.write_file('lk_patched.img', new)
+```text
+Cargo.toml                  Cargo workspace manifest
+crates/
+  lk-core/                  Core scanner, patcher, verifier, MD5 & ARM Thumb disassembler
+  lk-cli/                   Shared CLI engine & standalone CLI binary
+src-tauri/                  Tauri v2 desktop backend & unified GUI/CLI entry point
+ui/                         Modern Fluent frontend (zero build step, Light/Dark, EN/ZH)
+build_windows.bat           One-click Windows build script
 ```
 
-## Notes on the LK image format
+---
 
-Measured on an MT6739 image, useful if you want to extend this:
+## Credits & License
 
-```
-0x000000-0x0001FF   header: magic 0x58881688 | size (u32 @0x04) | name[12] @0x08 ("lk")
-                            ext_magic 0x58891689 @0x30
-0x000200-...        payload (length = size field)
-tail                zero padding up to the partition size (1 MB)
-                    no appended signature block, no checksum field in the header
-```
+- Original method: [Hovatek — Remove orange / red state warning on MTK](https://www.hovatek.com/forum/thread-31664.html)
+- License: MIT — see [LICENSE](LICENSE).
 
-The image uses **PC-relative addressing with a relative literal pool**, so you will *not* find
-absolute pointers to the warning strings. Code looks like:
-
-```asm
-ldr r3, [pc, #0x28]   ; literal holds an offset, not an address
-add r3, pc            ; r3 = literal + (this instruction's address + 4)
-ldr r3, [r3]
-```
-
-Resolve targets with `target_offset = literal + address_of_add + 4`.
-
-## Limitations
-
-- The GUI is currently **Chinese only**. Adding an English translation would be a welcome
-  contribution — the strings live in `lk_gui.py`.
-- Only tested against MT6739 / Android 9-era LK images so far. The scanner will refuse to
-  patch anything whose signature it cannot find, so it should fail safe on other devices, but
-  reports from other SoCs are welcome.
-- Patch B only matters if some other code path prints those strings; patch A alone is usually
-  sufficient.
-
-## Credits
-
-- The original method: [Hovatek — Remove orange / red state warning on MTK](https://www.hovatek.com/forum/thread-31664.html)
-- Capstone for the disassembly engine
-
-## License
-
-MIT — see [LICENSE](LICENSE).
-
-Flashing a modified bootloader is done at your own risk. Always keep the backup the tool
-creates, and make sure you know how to recover the device before you start.
+Flashing a modified bootloader is done at your own risk. Keep your backups safe and make sure you know how to recover your device before flashing.

@@ -1,0 +1,77 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Tauri v2 Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - name: Run workspace unit & regression tests
+        run: cargo test --workspace
+      - name: Build release CLI & Desktop binary
+        run: cargo build --release --workspace
+      - name: Package Linux CLI archive
+        run: |
+          mkdir -p release-assets
+          cp target/release/lktool-cli release-assets/lktool-cli-linux-x64
+          chmod +x release-assets/lktool-cli-linux-x64
+      - name: Upload Linux CLI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lktool-cli-linux-x64
+          path: release-assets/lktool-cli-linux-x64
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run workspace tests
+        run: cargo test --workspace
+      - name: Build release LKTool.exe
+        run: cargo build --release --bin LKTool
+      - name: Upload Windows binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LKTool-windows-x64
+          path: target/release/LKTool.exe
+
+  attach-release-assets:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test-linux, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Upload binaries to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          for i in 1 2 3 4 5; do
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              break
+            fi
+            sleep 5
+          done
+          gh release upload "$TAG" \
+            artifacts/LKTool-windows-x64/LKTool.exe \
+            artifacts/lktool-cli-linux-x64/lktool-cli-linux-x64 \
+            --clobber

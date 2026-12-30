@@ -1,0 +1,10 @@
+[package]
+name = "lk-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Core MTK LK warning & 5-second delay patching engine (zero external runtime deps)"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
