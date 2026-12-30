@@ -3,35 +3,27 @@
 English | [中文](README.zh-CN.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Built with Rust + Tauri v2](https://img.shields.io/badge/Rust%20%2B%20Tauri%20v2-v2.0-orange.svg)]()
+[![Built with Rust + Tauri v2](https://img.shields.io/badge/Rust%20%2B%20Tauri%20v2-v2.1-52735B.svg)]()
 
 Remove the **Orange State / Red State / dm-verity** boot warnings and the 5-second boot delay from MediaTek (MTK) `lk.img` / `lk2.img` / `lk_a.img` / `lk_b.img` bootloader images.
 
-**Refactored in v2.0** with **Rust + Tauri v2**: memory-safe core engine, zero Python/Node build requirements, built-in ARM Thumb disassembler, atomic backups, and a clean modern bilingual Light/Dark desktop UI.
+Built with **Rust + Tauri v2** (zero Python/Node build requirements): a calm, focused single-column sage-green desktop UI with character prompts, silent automatic verification, atomic backups, and a full-featured CLI with built-in ARM Thumb disassembly.
 
-| English UI · Patch & Auto-Verify | Dark Mode · Disassembly Verification |
-| :---: | :---: |
-| ![English UI screenshot](docs/screenshot-en.png) | ![Dark mode screenshot](docs/screenshot-dark.png) |
-
-<details>
-<summary>Chinese Light UI Preview / 中文浅色界面预览</summary>
-
-![Chinese Light UI screenshot](docs/screenshot.png)
-
-</details>
+| Light Mode · Auto-Detect & A/B Reminder | Dark Mode · Patched & Verified | English · Drop Zone |
+| :---: | :---: | :---: |
+| ![Light mode screenshot](docs/screenshot.png) | ![Dark mode screenshot](docs/screenshot-dark.png) | ![English UI screenshot](docs/screenshot-en.png) |
 
 > Based on the Hovatek guide: <https://www.hovatek.com/forum/thread-31664.html>
 
 ---
 
-## What's New & Fixed in v2.0
+## Highlights & Safety Guarantees
 
-- **Modern Desktop UI (Tauri v2)**: drag-and-drop folders or images, live per-file compatibility badges (Ready / Already Patched / Blocked), Light & Dark themes, instant English / Chinese switching, and syntax-colored verification & disassembly output.
-- **Fixed Patch B over-zeroing bug**: v1 zeroed everything between adjacent warning matches (risking corruption of unrelated `.rodata` or kernel params if non-adjacent) and skipped warnings if `androidboot.verifiedbootstate` appeared before them. v2 strictly zeros within each NUL-terminated ASCII C-string and protects every `androidboot.*` parameter anywhere in the image.
-- **Fixed false "already patched" detection**: v1 searched for the generic 6-byte `08B5002008BD` sequence (which matches any Thumb stub returning 0 in unsupported images). v2 matches only the exact 12-byte patched dispatcher signatures (`08B5002008BD1B681B68012B` / `08B5002008BD1B681B68022B`).
-- **Enforced backup & atomic writes**: enabling "Overwrite Original" locks auto-backup ON in both the UI and Rust backend. All writes use temp-file flush + atomic rename so a crash never corrupts an image. Already-patched images are skipped cleanly without overwriting backups.
-- **Stronger header & multi-match safety**: parses full 32-byte MTK partition names plus `ext_magic`/`hdr_size`/`dsize_extend`, verifies the full header (`0..hdr_size`), blocks ambiguous multi-match images (fail-safe), and excludes `*_original_backup.*` / `*_patched.*` during folder detection.
-- **Zero external disassembler dependency**: built-in pure Rust ARM Thumb-16/32 disassembler verifies `push {r3, lr}; movs r0, #0; pop {r3, pc}` without bundling Capstone.
+- **Clean Single-Column Desktop UI (Tauri v2)**: no overwhelming hex dumps or noisy log panels — drop your folder, pick the patch mode, and click **Remove 5s Boot Warning**. Features Light/Dark sage themes, instant English/Chinese toggle, visual partition bars, and friendly character prompts.
+- **Safe NUL-Bounded Warning Clearing (Patch B)**: zeros strictly within each NUL-terminated ASCII C-string and protects every `androidboot.*` kernel parameter anywhere in the image.
+- **Exact Already-Patched Detection**: matches only the exact 12-byte patched dispatcher signatures (`08B5002008BD1B681B68012B` / `08B5002008BD1B681B68022B`), avoiding false positives on unsupported images.
+- **Automatic Backups & Atomic Writes**: always preserves `*_original_backup.*` before modifying images, writes atomically via temp-file flush + rename, and offers one-click rollback.
+- **Fail-Safe Inspection & Built-in Disassembler**: parses full 32-byte MTK partition names + extended headers, verifies the entire `0x200` header & kernel guards automatically after patching, blocks empty slots and ambiguous multi-matches, and includes a zero-dependency Rust ARM Thumb-16/32 disassembler for CLI inspection.
 
 ---
 
@@ -53,9 +45,9 @@ Remove the **Orange State / Red State / dm-verity** boot warnings and the 5-seco
 ### Desktop App
 
 1. Download `LKTool.exe` from [Releases](../../releases) (runs directly on Windows 10/11).
-2. Pick a firmware directory (e.g. GeekFlashTool readback folder) or drag & drop images directly onto the window.
-3. Compatible slots are automatically checked while incompatible/placeholder slots are blocked.
-4. Click **Patch & Verify**, and use **Verify** or **Restore Backup** whenever needed.
+2. Pick a firmware folder (e.g. GeekFlashTool readback directory) or drag & drop images directly onto the window.
+3. Compatible slots are automatically checked while empty/incompatible slots are safely skipped.
+4. Click **Remove 5s Boot Warning** — patching, backup, and verification run automatically; click **Restore Backups** whenever you need to roll back.
 
 > ### Flashing Reminder
 > `lk` and `lk2` (or `lk_a` and `lk_b`) are A/B slots — **flash both**. In SP Flash Tool use **Download Only** (never *Format All + Download*).

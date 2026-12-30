@@ -7,213 +7,158 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Top Header -->
+  <div class="app">
+    <!-- Soft Header with Character Logo -->
     <header class="topbar">
       <div class="brand">
-        <div class="brand-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none">
-            <path d="M13.2 2.5L5.8 13h5.4l-1.4 8.5L18.2 11h-5.4l.4-8.5z" fill="currentColor"/>
-          </svg>
-        </div>
-        <div class="brand-text">
-          <div class="brand-row">
-            <h1 id="app-title">MTK LK 去警告工具</h1>
-            <span class="ver-pill" id="app-ver">v2.0.0</span>
-          </div>
-          <p class="brand-sub" id="app-subtitle">安全移除 Orange / Red State 警告与 5 秒启动延时</p>
-        </div>
+        <img class="brand-logo" src="assets/logo.png" alt="Logo" />
+        <h1 id="app-title">MTK LK 去警告工具</h1>
       </div>
 
-      <div class="topbar-actions">
-        <button class="ghost-pill" id="btn-lang" type="button" title="Switch Language">
-          <svg class="ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
-            <circle cx="10" cy="10" r="7.5"/>
-            <path d="M2.8 10h14.4M10 2.5c2 2.2 3 4.8 3 7.5s-1 5.3-3 7.5c-2-2.2-3-4.8-3-7.5s1-5.3 3-7.5z"/>
-          </svg>
-          <span id="lang-label">EN</span>
-        </button>
-        <button class="ghost-pill" id="btn-theme" type="button" title="Toggle Theme">
+      <div class="topbar-tools">
+        <button class="tool-btn" id="btn-lang" type="button" aria-label="Switch language">EN</button>
+        <button class="tool-btn icon-only" id="btn-theme" type="button" aria-label="Toggle theme">
           <svg class="ic" id="theme-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
             <path d="M15.8 12.2A6.5 6.5 0 0 1 7.8 4.2a6.5 6.5 0 1 0 8 8z"/>
           </svg>
-          <span id="theme-label">深色</span>
         </button>
       </div>
     </header>
 
-    <!-- Main Content -->
-    <main class="workspace">
-      <!-- Card 1: Source Folder & Detected Images -->
-      <section class="card source-card">
-        <div class="source-bar">
-          <div class="path-input-wrap">
-            <svg class="ic path-ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
-              <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h4l1.6 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9z"/>
+    <!-- Single-Column Content Flow -->
+    <main class="main">
+      <!-- 1. Source Folder Bar -->
+      <section class="sec sec-source">
+        <div class="path-row">
+          <div class="path-field">
+            <svg class="ic path-ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.8l1.6 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9z"/>
             </svg>
             <input
               type="text"
               id="dir-input"
               spellcheck="false"
               autocomplete="off"
-              placeholder="输入或拖入固件目录（如 GeekFlashTool readback 目录）"
+              placeholder="固件目录路径"
             />
           </div>
-          <button class="btn btn-secondary" id="btn-browse" type="button">
-            <span data-i18n="browseFolder">选择目录</span>
-          </button>
-          <button class="btn btn-secondary" id="btn-add-files" type="button">
-            <span data-i18n="pickFiles">选择文件</span>
-          </button>
-          <button class="btn btn-icon" id="btn-refresh" type="button" title="重新检测">
-            <svg class="ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
+          <button class="btn-soft" id="btn-browse" type="button" data-i18n="browseFolder">目录</button>
+          <button class="btn-soft" id="btn-add-files" type="button" data-i18n="pickFiles">文件</button>
+          <button class="btn-soft icon-only" id="btn-refresh" type="button" title="刷新">
+            <svg class="ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
               <path d="M16.5 10a6.5 6.5 0 1 1-1.8-4.5M16.5 3.5v3.2h-3.2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </button>
         </div>
+      </section>
 
-        <!-- Detected Files List -->
-        <div class="file-list-wrap" id="file-list-wrap">
-          <div class="empty-dropzone" id="empty-state">
-            <svg class="drop-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-              <path d="M12 16V4m0 0l-4 4m4-4l4 4M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <div class="empty-title" id="empty-title">拖入固件目录或 lk.img / lk_a.img / lk_b.img</div>
-            <div class="empty-sub" id="empty-sub">支持自动识别 A/B 双槽镜像并实时检测适配状态</div>
+      <!-- 2. Airy Partition Slot Cards -->
+      <section class="sec sec-slots">
+        <div class="sec-head">
+          <span class="sec-label" data-i18n="slotsTitle">镜像分区</span>
+          <div class="sec-head-right">
+            <span class="sec-count" id="detect-summary"></span>
+            <button class="icon-link" id="btn-open-dir" type="button" hidden title="打开目录">
+              <svg class="ic-sm" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+                <path d="M11 4h5v5M16 4l-6.5 6.5M9 5H5.5A1.5 1.5 0 0 0 4 6.5v8A1.5 1.5 0 0 0 5.5 16h8a1.5 1.5 0 0 0 1.5-1.5V11" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
           </div>
-          <div class="file-list" id="file-list" hidden></div>
         </div>
 
-        <div class="source-footer">
-          <span class="hint-text" id="detect-summary">就绪 — 请选择固件目录或拖入镜像</span>
-          <button class="link-btn" id="btn-open-dir" type="button" hidden>
-            <svg class="ic-sm" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
-              <path d="M11 4h5v5M16 4l-6.5 6.5M9 5H5.5A1.5 1.5 0 0 0 4 6.5v8A1.5 1.5 0 0 0 5.5 16h8a1.5 1.5 0 0 0 1.5-1.5V11" stroke-linecap="round" stroke-linejoin="round"/>
+        <!-- Lively Empty Drop State with Character -->
+        <div class="empty-drop" id="empty-state">
+          <img class="mascot-empty" src="assets/mascot-drop.png" alt="" />
+          <div class="empty-copy" id="empty-title">把回读出来的 lk 镜像拖进来</div>
+        </div>
+
+        <div class="slot-list" id="file-list" hidden></div>
+
+        <!-- Lively Contextual Character Companion Banner (A/B reminder OR completion celebration) -->
+        <div class="mascot-banner" id="mascot-banner" hidden>
+          <img class="mascot-avatar" id="mascot-img" src="assets/mascot-remind.png" alt="" />
+          <div class="mascot-body">
+            <div class="mascot-msg" id="mascot-msg"></div>
+            <div class="mascot-sub" id="mascot-sub" hidden></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Visual Patch Options & Output Switch -->
+      <section class="sec sec-config">
+        <div class="sec-head">
+          <span class="sec-label" data-i18n="patchModeTitle">处理方式</span>
+        </div>
+
+        <div class="patch-tiles">
+          <button class="patch-tile active" id="tile-patch-a" type="button" aria-pressed="true">
+            <svg class="schematic" viewBox="0 0 132 28" preserveAspectRatio="xMinYMid meet" fill="none" aria-hidden="true">
+              <rect x="1" y="4" width="42" height="20" rx="4" stroke="currentColor" stroke-width="1.3" opacity="0.45"/>
+              <text x="22" y="17.5" text-anchor="middle" font-size="9.5" font-family="monospace" fill="currentColor" opacity="0.6">5s</text>
+              <line x1="7" y1="21" x2="37" y2="7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              <path d="M50 14h24m-4-4l4 4-4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+              <rect x="81" y="4" width="48" height="20" rx="4" stroke="currentColor" stroke-width="1.4"/>
+              <text x="105" y="17.5" text-anchor="middle" font-size="9" font-weight="600" font-family="monospace" fill="currentColor">BOOT</text>
             </svg>
-            <span data-i18n="openFolder">打开目录</span>
+            <span class="tile-title" data-i18n="optPatchA">跳过 5 秒警告</span>
+          </button>
+
+          <button class="patch-tile active" id="tile-patch-b" type="button" aria-pressed="true">
+            <svg class="schematic-sm" viewBox="0 0 80 28" preserveAspectRatio="xMinYMid meet" fill="none" aria-hidden="true">
+              <text x="15" y="17.5" text-anchor="middle" font-size="9.5" font-family="monospace" fill="currentColor" opacity="0.55">TXT</text>
+              <path d="M31 14h14m-3-3l3 3-3 3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+              <rect x="50" y="4" width="28" height="20" rx="4" stroke="currentColor" stroke-width="1.3"/>
+              <text x="64" y="17.5" text-anchor="middle" font-size="9.5" font-weight="600" font-family="monospace" fill="currentColor">00</text>
+            </svg>
+            <span class="tile-title" data-i18n="optPatchB">清空文字</span>
+          </button>
+        </div>
+
+        <div class="seg-control" role="radiogroup" aria-label="Output mode">
+          <button class="seg-btn active" id="seg-patched" type="button" role="radio" aria-checked="true" data-i18n="outNewFile">
+            另存 _patched
+          </button>
+          <button class="seg-btn" id="seg-inplace" type="button" role="radio" aria-checked="false" data-i18n="outInplace">
+            覆盖原文件（自动备份）
           </button>
         </div>
       </section>
 
-      <!-- Card 2: Options & Actions -->
-      <section class="card control-card">
-        <div class="options-grid">
-          <label class="opt-chip">
-            <input type="checkbox" id="opt-patch-a" checked />
-            <span class="opt-box"></span>
-            <span class="opt-content">
-              <span class="opt-name" data-i18n="optPatchA">补丁 A（核心）</span>
-              <span class="opt-desc" data-i18n="optPatchADesc">跳过警告与 5 秒延时</span>
-            </span>
-          </label>
+      <!-- 4. Single Focal Primary Action + Quiet Rollback Link -->
+      <section class="sec-cta">
+        <button class="btn-cta" id="btn-patch" type="button" data-i18n="btnPatch">
+          移除开机 5 秒警告
+        </button>
 
-          <label class="opt-chip">
-            <input type="checkbox" id="opt-patch-b" checked />
-            <span class="opt-box"></span>
-            <span class="opt-content">
-              <span class="opt-name" data-i18n="optPatchB">补丁 B（文本）</span>
-              <span class="opt-desc" data-i18n="optPatchBDesc">安全清空警告字符串</span>
-            </span>
-          </label>
-
-          <label class="opt-chip" id="wrap-opt-backup">
-            <input type="checkbox" id="opt-backup" checked />
-            <span class="opt-box"></span>
-            <span class="opt-content">
-              <span class="opt-name">
-                <span data-i18n="optBackup">自动备份原镜像</span>
-                <span class="lock-badge" id="backup-lock" hidden data-i18n="locked">强制</span>
-              </span>
-              <span class="opt-desc" data-i18n="optBackupDesc">改动前保存 _original_backup</span>
-            </span>
-          </label>
-
-          <label class="opt-chip opt-warn" id="wrap-opt-inplace">
-            <input type="checkbox" id="opt-inplace" />
-            <span class="opt-box"></span>
-            <span class="opt-content">
-              <span class="opt-name" data-i18n="optInplace">覆盖原文件</span>
-              <span class="opt-desc" data-i18n="optInplaceDesc">默认输出 _patched（更安全）</span>
-            </span>
-          </label>
+        <div class="foot-row">
+          <span class="foot-status" id="status-text">就绪</span>
+          <button class="text-action" id="btn-restore" type="button" hidden data-i18n="btnRestore">
+            还原原始备份
+          </button>
         </div>
-
-        <div class="action-bar">
-          <div class="action-primary-group">
-            <button class="btn btn-primary" id="btn-patch" type="button">
-              <svg class="ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
-                <path d="M11 2.5L4.8 11h4.7l-1 6.5L15.2 9h-4.7l.5-6.5z" stroke-linejoin="round"/>
-              </svg>
-              <span data-i18n="btnPatch">一键打补丁并校验</span>
-            </button>
-            <button class="btn btn-secondary" id="btn-scan" type="button">
-              <span data-i18n="btnScan">详细扫描</span>
-            </button>
-            <button class="btn btn-secondary" id="btn-verify" type="button">
-              <span data-i18n="btnVerify">校验对比</span>
-            </button>
-            <button class="btn btn-secondary" id="btn-restore" type="button">
-              <span data-i18n="btnRestore">还原备份</span>
-            </button>
-          </div>
-
-          <div class="action-right-group">
-            <button class="btn btn-ghost" id="btn-copy-log" type="button">
-              <span data-i18n="btnCopy">复制日志</span>
-            </button>
-            <button class="btn btn-ghost" id="btn-clear-log" type="button">
-              <span data-i18n="btnClear">清空</span>
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <!-- Card 3: Console & Verification Output -->
-      <section class="card log-card">
-        <div class="log-header">
-          <span class="log-title" data-i18n="logTitle">分析与校验日志</span>
-          <span class="log-pill pill-muted" id="log-badge">就绪</span>
-        </div>
-        <div class="log-viewport" id="log-output" role="log" aria-live="polite"></div>
       </section>
     </main>
-
-    <!-- Bottom Status Bar -->
-    <footer class="statusbar">
-      <div class="status-left">
-        <span class="status-dot" id="status-dot"></span>
-        <span id="status-text">就绪</span>
-      </div>
-      <div class="status-right" id="ab-reminder">
-        刷机提醒：lk 与 lk2（或 lk_a 与 lk_b）是 A/B 双槽，需同时刷入
-      </div>
-    </footer>
   </div>
 
-  <!-- Drag & Drop Overlay -->
+  <!-- Lively Drag & Drop Overlay -->
   <div class="drag-overlay" id="drag-overlay" hidden>
-    <div class="drag-overlay-box">
-      <svg class="drop-ic-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-        <path d="M12 16V4m0 0l-4 4m4-4l4 4M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      <div id="drag-overlay-text">松开鼠标以载入固件目录或 LK 镜像</div>
+    <div class="drag-frame">
+      <img class="mascot-drag" src="assets/mascot-drop.png" alt="" />
+      <div id="drag-overlay-text">松开鼠标交给我就好</div>
     </div>
   </div>
 
-  <!-- Modern In-App Confirmation Modal -->
+  <!-- Soft Confirmation Modal -->
   <div class="modal-backdrop" id="modal-backdrop" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <h2 id="modal-title">确认操作</h2>
+      <h2 id="modal-title">确认</h2>
       <p id="modal-body"></p>
       <div class="modal-actions">
-        <button class="btn btn-secondary" id="modal-cancel" type="button">取消</button>
-        <button class="btn btn-primary" id="modal-confirm" type="button">确认</button>
+        <button class="btn-soft" id="modal-cancel" type="button">取消</button>
+        <button class="btn-cta btn-cta-sm" id="modal-confirm" type="button">继续</button>
       </div>
     </div>
   </div>
-
-  <!-- Toast Container -->
-  <div class="toast-container" id="toast-container"></div>
 
   <script src="app.js"></script>
 </body>
