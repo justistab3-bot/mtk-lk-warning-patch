@@ -30,11 +30,17 @@ pub struct DetectResponse {
     pub folder_exists: bool,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Deserialize)]
 pub struct PatchRequest {
     pub paths: Vec<String>,
     pub patch_a: bool,
     pub patch_b: bool,
+    #[serde(default = "default_true")]
+    pub patch_dm_verity: bool,
     pub backup: bool,
     pub verify: bool,
     pub inplace: bool,
@@ -208,6 +214,7 @@ fn patch_images(req: PatchRequest) -> PatchBatchResponse {
     let opts = ApplyOptions {
         patch_a: req.patch_a,
         patch_b: req.patch_b,
+        patch_dm_verity: req.patch_dm_verity,
     };
 
     let mut results = Vec::new();
@@ -271,7 +278,12 @@ fn patch_images(req: PatchRequest) -> PatchBatchResponse {
         }
 
         // Already patched & nothing left to modify: skip cleanly without creating bogus backup!
-        if s.fit == FitStatus::AlreadyPatched && (!opts.patch_b || s.warnings.is_empty()) {
+        let dm_pending =
+            opts.patch_dm_verity && s.dm_verity.as_ref().is_some_and(|d| !d.all_patched);
+        if s.fit == FitStatus::AlreadyPatched
+            && (!opts.patch_b || s.warnings.is_empty())
+            && !dm_pending
+        {
             skipped_count += 1;
             results.push(PatchFileResult {
                 path: raw.clone(),
@@ -388,7 +400,13 @@ fn patch_images(req: PatchRequest) -> PatchBatchResponse {
         }
 
         let ver = if req.verify {
-            Some(verify(&orig, &patched, opts.patch_a, opts.patch_b))
+            Some(verify(
+                &orig,
+                &patched,
+                opts.patch_a,
+                opts.patch_b,
+                opts.patch_dm_verity,
+            ))
         } else {
             None
         };
@@ -515,7 +533,7 @@ fn verify_images(paths: Vec<String>, zh: bool) -> Vec<VerifyFileResult> {
             }
         };
 
-        let v = verify(&orig, &cur, true, false);
+        let v = verify(&orig, &cur, true, false, false);
         let status = if v.passed { "ok" } else { "warn" }.to_string();
         out.push(VerifyFileResult {
             path: raw,

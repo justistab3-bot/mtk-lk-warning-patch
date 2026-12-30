@@ -146,7 +146,7 @@ fn test_regression_safe_warning_clearing_and_guard_protection() {
         );
     }
 
-    let v = verify(&orig, &patched, true, true);
+    let v = verify(&orig, &patched, true, true, true);
     assert!(v.passed);
     assert!(v.size_same && v.header_ok && v.guards_ok);
     assert!(v.patch_a_checked && v.patch_a_ok);
@@ -163,11 +163,12 @@ fn test_delay_only_a10plus_passes_verification() {
     let opts = ApplyOptions {
         patch_a: true,
         patch_b: false,
+        patch_dm_verity: false,
     };
     let (patched, report) = apply(&orig, opts, false).unwrap();
     assert!(report.applied_a && !report.applied_b);
 
-    let v = verify(&orig, &patched, true, false);
+    let v = verify(&orig, &patched, true, false, false);
     assert!(v.passed);
     assert!(v.patch_a_ok);
     assert!(v.diff_total_bytes <= 4);
@@ -193,9 +194,81 @@ fn test_full_header_verification_catches_mid_header_corruption() {
 
     // Corrupt byte at 0x150 (inside 0x200 header, missed by v1's 0x50 check)
     patched[0x150] ^= 0xFF;
-    let v = verify(&orig, &patched, true, true);
+    let v = verify(&orig, &patched, true, true, true);
     assert!(!v.header_ok);
     assert!(!v.passed);
+}
+
+#[test]
+fn test_dm_verity_shutdown_arm32_and_arm64() {
+    // --- Synthetic ARM32 Thumb dm-verity 5s power-off handler ---
+    let mut img = vec![0u8; 65536];
+    wr_le32(&mut img, 0x00, MAGIC);
+    wr_le32(&mut img, 0x04, 0xE000);
+    img[0x08..0x0B].copy_from_slice(b"lk\0");
+    wr_le32(&mut img, 0x30, EXT_MAGIC);
+    wr_le32(&mut img, 0x34, DEFAULT_HDR_SIZE as u32);
+
+    let pay = DEFAULT_HDR_SIZE;
+    // Strings in payload
+    let str_verity_off = 0x8000usize;
+    let str_power_off = 0x8040usize;
+    let s1 = b"dm-verity corruption\n\0";
+    let s2 = b"Or, device will power off in %ds\n\0";
+    img[pay + str_verity_off..pay + str_verity_off + s1.len()].copy_from_slice(s1);
+    img[pay + str_power_off..pay + str_power_off + s2.len()].copy_from_slice(s2);
+
+    // Caller BL at payload+0x0100 targeting entry payload+0x0200 (rel = +0xFC)
+    // Thumb-2 BL: S=0, I1=1(J1=1), I2=1(J2=1), imm10=0, imm11=0xFC>>1=0x7E
+    let bl_hw1: u16 = 0xF000;
+    let bl_hw2: u16 = 0xF800 | (0xFC >> 1);
+    img[pay + 0x100..pay + 0x102].copy_from_slice(&bl_hw1.to_le_bytes());
+    img[pay + 0x102..pay + 0x104].copy_from_slice(&bl_hw2.to_le_bytes());
+
+    // Function entry at payload+0x0200:
+    // +0x200: 10 B5   push {r4, lr}
+    // +0x202: 03 48   ldr r0, [pc, #0x0C]  -> pool at ((0x202+4)&~3)+0x0C = 0x210
+    // +0x204: 78 44   add r0, pc           -> tgt = literal + 0x204 + 4
+    // +0x206: 03 48   ldr r0, [pc, #0x0C]  -> pool at ((0x206+4)&~3)+0x0C = 0x214
+    // +0x208: 78 44   add r0, pc           -> tgt = literal + 0x208 + 4
+    // +0x20A: 10 BD   pop {r4, pc}
+    let fn_code: [u8; 12] = [
+        0x10, 0xB5,
+        0x03, 0x48,
+        0x78, 0x44,
+        0x03, 0x48,
+        0x78, 0x44,
+        0x10, 0xBD,
+    ];
+    img[pay + 0x200..pay + 0x20C].copy_from_slice(&fn_code);
+    wr_le32(&mut img, pay + 0x210, (str_verity_off - (0x204 + 4)) as u32);
+    wr_le32(&mut img, pay + 0x214, (str_power_off - (0x208 + 4)) as u32);
+
+    let s = scan(&img);
+    assert_eq!(s.fit, FitStatus::Ready);
+    let dm = s.dm_verity.as_ref().expect("ARM32 dm-verity handler must be found");
+    assert_eq!(dm.arch, dm_verity::CpuArch::Arm32);
+    assert_eq!(dm.entries.len(), 1);
+    assert_eq!(dm.entries[0].offset, pay + 0x200);
+    assert!(!dm.entries[0].already_patched);
+
+    let opts = ApplyOptions {
+        patch_a: false,
+        patch_b: false,
+        patch_dm_verity: true,
+    };
+    let (patched, rep) = apply(&img, opts, true).unwrap();
+    assert!(rep.applied_dm_verity && rep.changed);
+    assert_eq!(&patched[pay + 0x200..pay + 0x202], &dm_verity::DM_PATCH_ARM32);
+
+    let v = verify(&img, &patched, false, false, true);
+    assert!(v.passed && v.dm_verity_checked && v.dm_verity_ok);
+    assert_eq!(v.diff_total_bytes, 2);
+
+    // Rescan must show AlreadyPatched
+    let s2 = scan(&patched);
+    assert_eq!(s2.fit, FitStatus::AlreadyPatched);
+    assert!(s2.dm_verity.as_ref().unwrap().all_patched);
 }
 
 #[test]

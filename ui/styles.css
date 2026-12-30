@@ -195,7 +195,7 @@ html, body {
 
 /* Rhythmic vertical spacing */
 .sec-source {
-  margin-bottom: 22px;
+  margin-bottom: 18px;
 }
 
 .sec-slots {
@@ -203,11 +203,11 @@ html, body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  margin-bottom: 22px;
+  margin-bottom: 18px;
 }
 
 .sec-config {
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 }
 
 .sec-head {
@@ -326,10 +326,13 @@ html, body {
   cursor: not-allowed;
 }
 
-/* Empty Drop State with Chibi Mascot */
+/* Empty Drop State with Prominent Pop-Out Chibi Mascot */
 .empty-drop {
   flex: 1;
-  min-height: 170px;
+  min-height: 196px;
+  margin-top: 18px;
+  position: relative;
+  overflow: visible;
   border: 1.5px dashed var(--line-hover);
   border-radius: var(--r-lg);
   background: var(--surface);
@@ -342,13 +345,15 @@ html, body {
 }
 
 .mascot-empty {
-  width: 96px;
-  height: 96px;
+  width: 136px;
+  height: 136px;
+  margin-top: -42px;
   object-fit: contain;
+  pointer-events: none;
 }
 
 .empty-copy {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 500;
   color: var(--ink-2);
 }
@@ -359,7 +364,7 @@ html, body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   overflow-y: auto;
   padding-right: 2px;
 }
@@ -367,8 +372,8 @@ html, body {
 .slot-item {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px;
+  gap: 8px;
+  padding: 12px 15px;
   border-radius: var(--r-lg);
   border: 1px solid var(--line);
   background: var(--surface);
@@ -526,15 +531,17 @@ html, body {
   white-space: nowrap;
 }
 
-/* Lively Contextual Character Companion Strip */
+/* Pop-Out Character Companion Banner — character rises prominently above the top edge */
 .mascot-banner {
-  margin-top: 12px;
-  padding: 8px 14px 8px 10px;
+  position: relative;
+  overflow: visible;
+  margin-top: 44px;
+  min-height: 60px;
+  padding: 12px 16px 12px 116px;
   border-radius: var(--r-lg);
   background: var(--surface-soft);
   display: flex;
   align-items: center;
-  gap: 10px;
 }
 
 .mascot-banner.is-ok {
@@ -550,21 +557,24 @@ html, body {
 }
 
 .mascot-avatar {
-  width: 44px;
-  height: 44px;
+  position: absolute;
+  left: 6px;
+  bottom: -4px;
+  width: 100px;
+  height: 100px;
   object-fit: contain;
-  flex-shrink: 0;
+  pointer-events: none;
 }
 
 .mascot-body {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
 }
 
 .mascot-msg {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ink);
 }
@@ -607,10 +617,10 @@ html, body {
   font: inherit;
   cursor: pointer;
   text-align: left;
-  transition: background 0.14s, border-color 0.14s, color 0.14s;
+  transition: background 0.14s, border-color 0.14s, color 0.14s, opacity 0.14s;
 }
 
-.patch-tile:hover {
+.patch-tile:hover:not(.is-unavailable) {
   border-color: var(--line-hover);
 }
 
@@ -618,6 +628,47 @@ html, body {
   border-color: var(--accent-line);
   background: var(--accent-tint);
   color: var(--ink);
+}
+
+.patch-tile-wide {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 13px;
+  margin-bottom: 10px;
+}
+
+.patch-tile.is-unavailable {
+  opacity: 0.48;
+  background: var(--surface-soft);
+  border-color: transparent;
+  color: var(--ink-3);
+  cursor: default;
+}
+
+.tile-wide-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.schematic-dm {
+  width: 70px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.tile-hint {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.patch-tile.active .tile-hint {
+  color: var(--ok);
+  font-weight: 600;
 }
 
 .schematic {
@@ -748,7 +799,9 @@ html, body {
 }
 
 .drag-frame {
-  padding: 26px 40px;
+  position: relative;
+  overflow: visible;
+  padding: 26px 42px 24px;
   border: 1.5px dashed var(--accent);
   border-radius: var(--r-lg);
   background: var(--surface);
@@ -758,12 +811,13 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .mascot-drag {
-  width: 96px;
-  height: 96px;
+  width: 132px;
+  height: 132px;
+  margin-top: -54px;
   object-fit: contain;
 }
 

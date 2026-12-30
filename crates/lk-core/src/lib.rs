@@ -4,6 +4,7 @@
 //!
 //! Zero GUI dependencies — usable from both the CLI and the Tauri desktop backend.
 
+pub mod dm_verity;
 pub mod md5;
 pub mod thumb;
 
@@ -204,6 +205,7 @@ pub struct ScanResult {
     pub patched_offset: Option<usize>,
     pub patched_arch: Arch,
     pub patched_disasm: Vec<thumb::ThumbInsn>,
+    pub dm_verity: Option<dm_verity::DmVerityInfo>,
     pub warnings: Vec<WarningRange>,
     pub guards: BTreeMap<String, usize>,
     pub payload_end: u64,
@@ -214,6 +216,7 @@ pub struct ScanResult {
 pub struct ApplyOptions {
     pub patch_a: bool,
     pub patch_b: bool,
+    pub patch_dm_verity: bool,
 }
 
 impl Default for ApplyOptions {
@@ -221,6 +224,7 @@ impl Default for ApplyOptions {
         Self {
             patch_a: true,
             patch_b: true,
+            patch_dm_verity: true,
         }
     }
 }
@@ -244,6 +248,7 @@ pub struct LogEntry {
 pub struct ApplyReport {
     pub applied_a: bool,
     pub applied_b: bool,
+    pub applied_dm_verity: bool,
     pub changed: bool,
     pub cleared_warnings: usize,
     pub cleared_bytes: usize,
@@ -259,6 +264,8 @@ pub struct VerifyResult {
     pub patch_a_ok: bool,
     pub patch_a_offset: Option<usize>,
     pub patch_b_checked: bool,
+    pub dm_verity_checked: bool,
+    pub dm_verity_ok: bool,
     pub passed: bool,
     pub guards: BTreeMap<String, (usize, usize)>,
     pub residual_warnings: usize,
@@ -638,6 +645,7 @@ pub fn scan(data: &[u8]) -> ScanResult {
             patched_offset: None,
             patched_arch: Arch::Unknown,
             patched_disasm: Vec::new(),
+            dm_verity: None,
             warnings: Vec::new(),
             guards: BTreeMap::new(),
             payload_end: 0,
@@ -655,6 +663,16 @@ pub fn scan(data: &[u8]) -> ScanResult {
         }
     } else {
         (false, None, Arch::Unknown, Vec::new())
+    };
+
+    // High-version (Android 10+) dm-verity 5-second power-off detector
+    let dm_verity = if header.valid {
+        dm_verity::find_dm_verity_shutdown(data, header.hdr_size, header.data_size as usize)
+    } else if !data.iter().all(|&b| b == 0) {
+        // Also support bare LK payload dumps (e.g. mtkclient raw lk partition)
+        dm_verity::find_dm_verity_shutdown(data, 0, data.len())
+    } else {
+        None
     };
 
     let warnings = find_warnings(data, min_off);
@@ -676,9 +694,16 @@ pub fn scan(data: &[u8]) -> ScanResult {
         (0, 0)
     };
 
+    let dm_has_pending = dm_verity.as_ref().is_some_and(|d| !d.all_patched);
+    let dm_all_patched = dm_verity.as_ref().is_some_and(|d| d.all_patched);
+
     let fit = if !header.valid {
         if data.iter().all(|&b| b == 0) {
             FitStatus::AllZero
+        } else if dm_has_pending {
+            FitStatus::Ready
+        } else if dm_all_patched {
+            FitStatus::AlreadyPatched
         } else {
             FitStatus::BadMagic
         }
@@ -688,7 +713,9 @@ pub fn scan(data: &[u8]) -> ScanResult {
         } else {
             FitStatus::Ready
         }
-    } else if already_patched {
+    } else if dm_has_pending {
+        FitStatus::Ready
+    } else if already_patched || dm_all_patched {
         FitStatus::AlreadyPatched
     } else {
         FitStatus::NoSignature
@@ -705,6 +732,7 @@ pub fn scan(data: &[u8]) -> ScanResult {
         patched_offset,
         patched_arch,
         patched_disasm,
+        dm_verity,
         warnings,
         guards,
         payload_end,
@@ -727,6 +755,7 @@ pub fn apply(data: &[u8], opts: ApplyOptions, zh: bool) -> Result<(Vec<u8>, Appl
     let mut logs = Vec::new();
     let mut applied_a = false;
     let mut applied_b = false;
+    let mut applied_dm_verity = false;
     let mut changed = false;
     let mut cleared_warnings = 0usize;
     let mut cleared_bytes = 0usize;
@@ -840,11 +869,95 @@ pub fn apply(data: &[u8], opts: ApplyOptions, zh: bool) -> Result<(Vec<u8>, Appl
         });
     }
 
+    // Patch C: High-version (Android 10+) dm-verity 5-second power-off removal
+    if opts.patch_dm_verity {
+        if let Some(ref dm) = s.dm_verity {
+            let patch = dm.arch.patch_bytes();
+            for entry in &dm.entries {
+                if entry.already_patched {
+                    logs.push(LogEntry {
+                        level: LogLevel::Warn,
+                        message: if zh {
+                            format!(
+                                "dm-verity 补丁 @0x{:06X} 已是 {}，跳过",
+                                entry.offset,
+                                dm.arch.patch_mnemonic()
+                            )
+                        } else {
+                            format!(
+                                "dm-verity @0x{:06X} already {}, skipped",
+                                entry.offset,
+                                dm.arch.patch_mnemonic()
+                            )
+                        },
+                    });
+                    continue;
+                }
+                if entry.offset + patch.len() <= out.len() {
+                    out[entry.offset..entry.offset + patch.len()].copy_from_slice(patch);
+                    applied_dm_verity = true;
+                    changed = true;
+                    logs.push(LogEntry {
+                        level: LogLevel::Ok,
+                        message: if zh {
+                            format!(
+                                "dm-verity 补丁 @0x{:06X}  {} -> {}  ({} · {})",
+                                entry.offset,
+                                entry.orig_hex,
+                                entry.patch_hex,
+                                dm.arch.label(),
+                                dm.arch.patch_mnemonic()
+                            )
+                        } else {
+                            format!(
+                                "dm-verity @0x{:06X}  {} -> {}  ({} · {})",
+                                entry.offset,
+                                entry.orig_hex,
+                                entry.patch_hex,
+                                dm.arch.label(),
+                                dm.arch.patch_mnemonic()
+                            )
+                        },
+                    });
+                }
+            }
+            if applied_dm_verity {
+                logs.push(LogEntry {
+                    level: LogLevel::Info,
+                    message: if zh {
+                        "       已跳过 dm-verity 损坏 5 秒倒计时与超时强制关机".into()
+                    } else {
+                        "       Skipped dm-verity corruption 5s countdown & forced power-off".into()
+                    },
+                });
+            }
+        } else {
+            logs.push(LogEntry {
+                level: LogLevel::Info,
+                message: if zh {
+                    "dm-verity 补丁：未检测到高版本 5 秒关机函数（低版本无需处理）".into()
+                } else {
+                    "dm-verity: no Android 10+ 5s power-off handler found (not needed)".into()
+                },
+            });
+        }
+    } else {
+        logs.push(LogEntry {
+            level: LogLevel::Info,
+            message: if zh {
+                "dm-verity 补丁：未启用".into()
+            } else {
+                "dm-verity: disabled".into()
+            },
+        });
+    }
+
     Ok((
         out,
         ApplyReport {
             applied_a,
             applied_b,
+            applied_dm_verity,
             changed,
             cleared_warnings,
             cleared_bytes,
@@ -862,17 +975,16 @@ pub fn verify(
     patched: &[u8],
     expect_patch_a: bool,
     expect_patch_b: bool,
+    expect_dm_verity: bool,
 ) -> VerifyResult {
     let size_same = orig.len() == patched.len();
     let hdr = parse_header(orig);
-    let hdr_check = if hdr.valid {
-        hdr.hdr_size
+    let header_ok = if hdr.valid {
+        let hdr_check = hdr.hdr_size.min(orig.len()).min(patched.len());
+        hdr_check > 0 && orig[..hdr_check] == patched[..hdr_check]
     } else {
-        DEFAULT_HDR_SIZE
-    }
-    .min(orig.len())
-    .min(patched.len());
-    let header_ok = hdr_check > 0 && orig[..hdr_check] == patched[..hdr_check];
+        true // Bare LK payload without MTK 0x200 header
+    };
 
     // Diff ranges
     let min_len = orig.len().min(patched.len());
@@ -929,9 +1041,29 @@ pub fn verify(
             (false, false, None, Vec::new())
         };
 
-    let a_pass = !expect_patch_a || (patch_a_checked && patch_a_ok);
+    // Verify dm-verity 5s power-off patch if present in original image
+    let dm_orig = if hdr.valid {
+        dm_verity::find_dm_verity_shutdown(orig, hdr.hdr_size, hdr.data_size as usize)
+    } else {
+        dm_verity::find_dm_verity_shutdown(orig, 0, orig.len())
+    };
+    let (dm_verity_checked, dm_verity_ok) = if let Some(ref dm) = dm_orig {
+        let patch = dm.arch.patch_bytes();
+        let all_ok = !dm.entries.is_empty()
+            && dm.entries.iter().all(|e| {
+                e.offset + patch.len() <= patched.len()
+                    && &patched[e.offset..e.offset + patch.len()] == patch
+            });
+        (true, all_ok)
+    } else {
+        (false, false)
+    };
+
+    let a_pass = !expect_patch_a || !patch_a_checked || patch_a_ok;
     let b_pass = !expect_patch_b || residual_warnings == 0;
-    let passed = size_same && header_ok && guards_ok && a_pass && b_pass;
+    let dm_pass = !expect_dm_verity || !dm_verity_checked || dm_verity_ok;
+    let any_target = patch_a_checked || dm_verity_checked || expect_patch_b;
+    let passed = size_same && header_ok && guards_ok && a_pass && b_pass && dm_pass && any_target;
 
     VerifyResult {
         size_same,
@@ -941,6 +1073,8 @@ pub fn verify(
         patch_a_ok,
         patch_a_offset,
         patch_b_checked: expect_patch_b,
+        dm_verity_checked,
+        dm_verity_ok,
         passed,
         guards,
         residual_warnings,

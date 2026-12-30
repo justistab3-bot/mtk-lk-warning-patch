@@ -3,11 +3,11 @@
 [English](README.md) | 中文
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Built with Rust + Tauri v2](https://img.shields.io/badge/Rust%20%2B%20Tauri%20v2-v2.1-52735B.svg)]()
+[![Built with Rust + Tauri v2](https://img.shields.io/badge/Rust%20%2B%20Tauri%20v2-v2.2-52735B.svg)]()
 
-一键去除 MTK（联发科）`lk.img` / `lk2.img` / `lk_a.img` / `lk_b.img` 镜像的 **Orange State / Red State / dm-verity** 开机警告和 5 秒启动延时。
+一键去除 MTK（联发科）`lk.img` / `lk2.img` / `lk_a.img` / `lk_b.img` 镜像的 **Orange State / Red State / dm-verity 校验失败 5 秒自动关机** 警告与启动延时。
 
-采用 **Rust + Tauri v2** 架构，零 Python/Node 构建依赖：界面简洁轻盈、柔和鼠尾草绿主题搭配角色状态引导，底层自动完成安全校验与原子备份；命令行模式保留完整反汇编与字节差异检视。
+采用 **Rust + Tauri v2** 架构，零 Python/Node 构建依赖：界面简洁轻盈、柔和鼠尾草绿主题搭配破框角色状态引导，底层自动完成安全校验与原子备份；命令行模式保留完整反汇编与字节差异检视。
 
 | 浅色模式 · 自动识别与双槽提醒 | 深色模式 · 一键完成与自动校验 | 英文界面 · 拖入引导 |
 | :---: | :---: | :---: |
@@ -19,9 +19,10 @@
 
 ## 核心特性与安全机制
 
-- **简洁柔和的单栏桌面界面（Tauri v2）**：去掉繁杂的底层日志与二进制面板，聚焦“拖入镜像 → 选择处理方式 → 移除开机 5 秒警告”一步流程；内置浅色/深色主题、中英双语切换、分区容量可视条与角色状态提醒。
+- **简洁柔和的单栏桌面界面（Tauri v2）**：去掉繁杂的底层日志与二进制面板，聚焦“拖入镜像 → 选择处理方式 → 移除开机 5 秒警告”一步流程；内置浅色/深色主题、中英双语切换、分区容量可视条与醒目的破框角色状态提醒。
+- **Android 10+ dm-verity 5 秒自动关机移除**：自动通过警告字符串锚点、PC 相对寻址交叉引用与 `BL` 调用图反向追踪定位 dm-verity / 红色警告强制关机提示函数，兼容 **ARM32 Thumb**（改写入口为 `bx lr` / `70 47`）与 **ARM64**（改写入口为 `ret` / `C0 03 5F D6`），同时支持带 MTK 头部镜像与裸 LK 载荷，低版本无此函数时自动置灰跳过。
 - **安全的警告文本清零（补丁 B）**：严格按每个 C 字符串的 `\0` 边界清零，绝不越界抹除相邻只读数据，并全局保护任意位置的 `androidboot.*` 内核启动参数。
-- **精确识别已修补镜像**：精确匹配 12 字节补丁后分发器签名（`08B5002008BD1B681B68012B` / `08B5002008BD1B681B68022B`），杜绝将不支持的镜像误判为已打补丁。
+- **精确识别已修补镜像**：精确匹配 12 字节补丁后分发器签名（`08B5002008BD1B681B68012B` / `08B5002008BD1B681B68022B`）与 dm-verity 函数入口状态，杜绝将不支持的镜像误判为已打补丁。
 - **自动备份与原子写入**：修改前自动保存 `*_original_backup.*`（无论另存 `_patched` 或覆盖原文件均强制保留原始备份），通过临时文件刷盘后原子替换写入，并支持一键还原。
 - **严密防呆与内置反汇编校验**：完整解析 32 字节 MTK 分区名及扩展头，每次修补后台自动校验完整头部（`0x200`）、内核参数与补丁字节；空占位槽与多重匹配镜像自动拦截；内置纯 Rust ARM Thumb-16/32 反汇编器，命令行模式无需 Capstone 即可直接查看反汇编结果。
 
@@ -38,6 +39,8 @@
 
 **补丁 B（文本保险）**：严格按 `\0` 边界清零警告文本字符串，绝对不改动 `androidboot.verifiedbootstate`、`androidboot.veritymode`、`androidboot.atm` 等任何 `androidboot.*` 内核启动参数。
 
+**dm-verity 5 秒关机补丁（仅 Android 10+ 高版本）**：在检测到 dm-verity 校验失败 / 红色警告“不按电源键 5 秒强制关机”的提示函数时，直接改写函数入口返回（ARM32 Thumb 改写前 2 字节为 `70 47` 即 `bx lr`；ARM64 改写前 4 字节为 `C0 03 5F D6` 即 `ret`），无需手动按键即可跳过强制关机直接启动。
+
 ---
 
 ## 使用方式
@@ -46,8 +49,8 @@
 
 1. 从 [Releases](../../releases) 下载 `LKTool.exe`（Windows 10/11 直接运行，无需安装 Python）。
 2. 选择固件目录（如 GeekFlashTool readback 目录），或直接将目录 / `lk.img` 拖入窗口。
-3. 列表自动识别可修补的槽位并拦截空占位槽或不匹配镜像；选择「另存 `_patched`」或「覆盖原文件（自动备份）」。
-4. 点击 **「移除开机 5 秒警告」**，后台自动完成修补与校验；需要回滚时点击底部 **「还原原始备份」** 即可。
+3. 列表自动识别可修补的槽位并拦截空占位槽或不匹配镜像；高版本镜像命中 dm-verity 关机函数时会自动亮起「去除 dm-verity 5 秒关机」并标注架构（ARM32 / ARM64），低版本自动置灰跳过。
+4. 选择「另存 `_patched`」或「覆盖原文件（自动备份）」，点击 **「移除开机 5 秒警告」**，后台自动完成修补与校验；需要回滚时点击底部 **「还原原始备份」** 即可。
 
 > ### 刷入提醒
 > `lk` 与 `lk2`（或 `lk_a` 与 `lk_b`）是 A/B 双槽，**两个都要刷**。只刷一个的话设备可能从另一个槽启动，警告依旧存在。
@@ -59,9 +62,11 @@
 `LKTool.exe`（或独立 CLI `lktool-cli`）支持完整命令行模式，支持单个文件、多个文件或整个目录：
 
 ```bash
-LKTool --scan <lk.img|目录>                      # 仅扫描分析
-LKTool <lk.img> [lk2.img ...]                    # 打补丁（自动备份并校验）
+LKTool --scan <lk.img|目录>                      # 仅扫描分析（含 dm-verity 架构与命中位点）
+LKTool <lk.img> [lk2.img ...]                    # 完整打补丁（补丁 A + 补丁 B + 高版本 dm-verity，自动备份并校验）
 LKTool --delay-only <lk.img>                     # 仅打补丁 A，不清空文本
+LKTool --dm-verity-only <lk.img>                 # 仅去除 Android 10+ dm-verity 5 秒关机
+LKTool --no-dm-verity <lk.img>                   # 跳过 dm-verity 5 秒关机补丁
 LKTool --inplace <lk.img>                        # 直接覆盖原文件（仍强制先备份）
 LKTool --verify <lk.img|目录>                    # 对比原始备份与补丁结果
 LKTool --restore <lk.img|目录>                   # 从备份一键还原

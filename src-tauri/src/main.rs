@@ -16,6 +16,8 @@ fn should_run_cli(args: &[String]) -> bool {
                 | "--restore"
                 | "--delay-only"
                 | "--text-only"
+                | "--dm-verity-only"
+                | "--no-dm-verity"
                 | "--inplace"
                 | "--no-backup"
                 | "--en"

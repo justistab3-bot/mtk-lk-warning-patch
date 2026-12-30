@@ -20,6 +20,11 @@
       patchModeTitle: "处理方式",
       optPatchA: "跳过 5 秒警告",
       optPatchB: "清空文字",
+      optPatchDm: "去除 dm-verity 5 秒关机",
+      dmHintDefault: "Android 10+",
+      dmHintHit: (arch) => `已命中 · ${arch === "arm64" ? "ARM64" : "ARM32"}`,
+      dmHintPatched: "已修补",
+      dmHintUnavailable: "低版本无此项",
       outNewFile: "另存 _patched",
       outInplace: "覆盖原文件（自动备份）",
       btnPatch: "移除开机 5 秒警告",
@@ -75,6 +80,11 @@
       patchModeTitle: "Patch Mode",
       optPatchA: "Skip 5s Warning",
       optPatchB: "Zero Text",
+      optPatchDm: "Remove dm-verity 5s Power-Off",
+      dmHintDefault: "Android 10+",
+      dmHintHit: (arch) => `Detected · ${arch === "arm64" ? "ARM64" : "ARM32"}`,
+      dmHintPatched: "Patched",
+      dmHintUnavailable: "Android 10+ only",
       outNewFile: "Save _patched",
       outInplace: "Overwrite (auto backup)",
       btnPatch: "Remove 5s Boot Warning",
@@ -130,9 +140,10 @@
     allIdentical: false,
     patchA: true,
     patchB: true,
+    patchDmVerity: true,
     inplace: false,
     busy: false,
-    banner: null, // { mood: 'ok'|'warn'|'err'|'info', img: string, msg: string, sub?: string }
+    banner: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -147,6 +158,8 @@
   const elMascotSub = $("mascot-sub");
   const elTileA = $("tile-patch-a");
   const elTileB = $("tile-patch-b");
+  const elTileDm = $("tile-patch-dm");
+  const elDmHint = $("dm-tile-hint");
   const elSegPatched = $("seg-patched");
   const elSegInplace = $("seg-inplace");
   const elStatus = $("status-text");
@@ -194,6 +207,7 @@
 
     applyTheme();
     renderFiles();
+    syncPatchTiles();
     renderDefaultBannerIfNeeded();
     if (!state.files.length && !state.folder) {
       elStatus.textContent = L.ready;
@@ -388,15 +402,18 @@
     if (res.folder) elDir.value = res.folder;
 
     state.files = (res.files || []).map((f) => {
+      const dmPending = Boolean(f.scan?.dm_verity && !f.scan.dm_verity.all_patched);
       const autoCheck = Boolean(
         f.scan &&
           (f.scan.fit === "ready" ||
+            dmPending ||
             (f.scan.fit === "already_patched" && f.scan.warnings.length > 0))
       );
       return { ...f, checked: autoCheck };
     });
 
     renderFiles();
+    syncPatchTiles();
     if (!keepBanner) {
       renderDefaultBannerIfNeeded();
     }
@@ -449,7 +466,9 @@
       showBanner("warn", "mascot-remind.png", L.selectAtLeastOne);
       return;
     }
-    if (!state.patchA && !state.patchB) {
+    const dmAvailable = chosen.some((f) => Boolean(f.scan?.dm_verity));
+    const effectiveDm = state.patchDmVerity && dmAvailable;
+    if (!state.patchA && !state.patchB && !effectiveDm) {
       showBanner("warn", "mascot-remind.png", L.selectAtLeastOnePatch);
       return;
     }
@@ -465,6 +484,7 @@
           paths: chosen.map((f) => f.path),
           patch_a: state.patchA,
           patch_b: state.patchB,
+          patch_dm_verity: state.patchDmVerity,
           backup: true,
           verify: true,
           inplace: state.inplace,
@@ -539,10 +559,31 @@
   // Controls Wiring
   // -------------------------------------------------------------------------
   function syncPatchTiles() {
+    const L = t();
     elTileA.classList.toggle("active", state.patchA);
     elTileA.setAttribute("aria-pressed", String(state.patchA));
     elTileB.classList.toggle("active", state.patchB);
     elTileB.setAttribute("aria-pressed", String(state.patchB));
+
+    // Context-aware dm-verity tile (Android 10+ only)
+    const dmSample = state.files.find((f) => f.scan?.dm_verity)?.scan?.dm_verity || null;
+    const hasLoaded = state.files.length > 0;
+    const unavailable = hasLoaded && !dmSample;
+
+    elTileDm.classList.toggle("is-unavailable", unavailable);
+    elTileDm.classList.toggle("active", !unavailable && state.patchDmVerity);
+    elTileDm.setAttribute("aria-pressed", String(!unavailable && state.patchDmVerity));
+    elTileDm.disabled = unavailable;
+
+    if (!hasLoaded) {
+      elDmHint.textContent = L.dmHintDefault;
+    } else if (!dmSample) {
+      elDmHint.textContent = L.dmHintUnavailable;
+    } else if (dmSample.all_patched) {
+      elDmHint.textContent = L.dmHintPatched;
+    } else {
+      elDmHint.textContent = L.dmHintHit(dmSample.arch);
+    }
   }
 
   function syncOutputSwitch() {
@@ -560,6 +601,12 @@
 
   elTileB.addEventListener("click", () => {
     state.patchB = !state.patchB;
+    syncPatchTiles();
+  });
+
+  elTileDm.addEventListener("click", () => {
+    if (elTileDm.disabled) return;
+    state.patchDmVerity = !state.patchDmVerity;
     syncPatchTiles();
   });
 
