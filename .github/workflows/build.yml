@@ -65,13 +65,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF_NAME}"
-          for i in 1 2 3 4 5; do
-            if gh release view "$TAG" >/dev/null 2>&1; then
-              break
-            fi
-            sleep 5
-          done
-          gh release upload "$TAG" \
-            artifacts/LKTool-windows-x64/LKTool.exe \
-            artifacts/lktool-cli-linux-x64/lktool-cli-linux-x64 \
-            --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              artifacts/LKTool-windows-x64/LKTool.exe \
+              artifacts/lktool-cli-linux-x64/lktool-cli-linux-x64 \
+              --clobber
+          else
+            gh release create "$TAG" \
+              --title "${TAG}" \
+              --generate-notes \
+              artifacts/LKTool-windows-x64/LKTool.exe \
+              artifacts/lktool-cli-linux-x64/lktool-cli-linux-x64
+          fi

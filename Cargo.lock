@@ -1809,21 +1809,21 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "lk-cli"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "lk-core",
 ]
 
 [[package]]
 name = "lk-core"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "lktool"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "lk-cli",
  "lk-core",
