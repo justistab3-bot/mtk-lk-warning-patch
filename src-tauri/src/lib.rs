@@ -645,8 +645,32 @@ fn open_folder(app: AppHandle, folder: String) -> Result<(), String> {
         .map_err(|e| format!("{}", e))
 }
 
+/// Remove inherited WebView2 environment variables that override Tauri's isolated
+/// per-app user data directory or browser arguments on Windows.
+///
+/// Microsoft's WebView2 Loader gives `WEBVIEW2_USER_DATA_FOLDER` and
+/// `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` higher precedence than the options passed
+/// to `CreateCoreWebView2EnvironmentWithOptions`. When another application or tool sets
+/// these globally, WebView2 forces LKTool into a shared user data folder with
+/// mismatched environment options and aborts immediately with `HRESULT(0x8007139F)`
+/// (`ERROR_INVALID_STATE`).
+#[cfg(windows)]
+fn sanitize_webview2_env() {
+    std::env::remove_var("WEBVIEW2_USER_DATA_FOLDER");
+    std::env::remove_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS");
+
+    if let Some(dir) = std::env::var_os("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER") {
+        if dir.is_empty() || !Path::new(&dir).is_dir() {
+            std::env::remove_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER");
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run(initial_dir: Option<String>) {
+    #[cfg(windows)]
+    sanitize_webview2_env();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -666,4 +690,55 @@ pub fn run(initial_dir: Option<String>) {
         ])
         .run(tauri::generate_context!())
         .expect("error while running MTK LK Warning Patch");
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::sanitize_webview2_env;
+
+    #[test]
+    fn sanitize_webview2_env_clears_conflicting_and_invalid_vars() {
+        let orig_udf = std::env::var_os("WEBVIEW2_USER_DATA_FOLDER");
+        let orig_args = std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS");
+        let orig_exe = std::env::var_os("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER");
+
+        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", r"C:\Temp\shared-webview2");
+        std::env::set_var(
+            "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+            "--remote-debugging-port=9334",
+        );
+        std::env::set_var(
+            "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER",
+            r"C:\nonexistent-webview2-runtime-dir-for-test",
+        );
+
+        sanitize_webview2_env();
+
+        assert!(std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none());
+        assert!(std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_none());
+        assert!(std::env::var_os("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER").is_none());
+
+        // Existing directory for Fixed-Version WebView2 runtime should be preserved.
+        let valid_dir = std::env::temp_dir();
+        std::env::set_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", &valid_dir);
+        sanitize_webview2_env();
+        assert_eq!(
+            std::env::var_os("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER").as_deref(),
+            Some(valid_dir.as_os_str())
+        );
+
+        // Restore original process environment.
+        match orig_udf {
+            Some(v) => std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", v),
+            None => std::env::remove_var("WEBVIEW2_USER_DATA_FOLDER"),
+        }
+        match orig_args {
+            Some(v) => std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", v),
+            None => std::env::remove_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"),
+        }
+        match orig_exe {
+            Some(v) => std::env::set_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", v),
+            None => std::env::remove_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER"),
+        }
+    }
 }
